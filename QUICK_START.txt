@@ -1,0 +1,81 @@
+╔═══════════════════════════════════════════════════════════════╗
+║      FLOOD ALERT SYSTEM - QUICK START FOR N8N ENGINEER       ║
+╚═══════════════════════════════════════════════════════════════╝
+
+1. GET SERVER IP
+   └─ Run: hostname -I | awk '{print $1}'
+   └─ Example: 10.241.169.224
+
+2. START THE SERVER
+   └─ Run: ./start_system.sh
+   └─ Or: uvicorn alert_server:app --host 0.0.0.0 --port 8000
+
+3. TEST WITH CURL
+   curl -X POST http://YOUR_IP:8000/alert \
+     -H "Content-Type: application/json" \
+     -d '{"message": "Test", "district": "Test", "language": "en"}'
+
+4. INTEGRATE WITH N8N
+   ┌─────────────────────────────────────────────────────┐
+   │ HTTP Request Node                                   │
+   ├─────────────────────────────────────────────────────┤
+   │ Method: POST                                        │
+   │ URL: http://YOUR_IP:8000/alert                     │
+   │ Headers: Content-Type: application/json            │
+   │ Body:                                               │
+   │ {                                                   │
+   │   "message": "{{$json.alertMessage}}",            │
+   │   "district": "{{$json.district}}",               │
+   │   "language": "en"                                  │
+   │ }                                                   │
+   └─────────────────────────────────────────────────────┘
+
+5. WHAT HAPPENS
+   ✓ Push notification to all mobiles
+   ✓ Audio alarm plays (looped)
+   ✓ Phone vibrates
+   ✓ Screen flashes red
+   ✓ Response time < 500ms
+
+═══════════════════════════════════════════════════════════════
+
+📚 DOCUMENTATION (Read in Order)
+   1. HANDOVER_N8N_ENGINEER.md  ← START HERE
+   2. API_DOCUMENTATION.md
+   3. n8n_workflow_example.json (import to n8n)
+
+🧪 TESTING
+   python3 trigger_alert.py "Test message"
+   python3 trigger_alert.py --stop
+
+🔧 COMMANDS
+   Start: ./start_system.sh
+   Stop:  pkill -f uvicorn
+   Test:  curl http://localhost:8000/
+
+📱 MOBILE SETUP (End Users)
+   1. Open: http://YOUR_IP:8000
+   2. Tap: "Enable Alerts & Sound"
+   3. Minimize browser (keep open)
+
+═══════════════════════════════════════════════════════════════
+
+API ENDPOINTS:
+   POST /alert        → Send flood alert
+   POST /stop-alarm   → Stop all alarms
+   GET  /             → Web interface
+
+RESPONSE FORMAT:
+   {"status": "Broadcast sent", "details": {...}}
+
+LANGUAGES SUPPORTED:
+   "en" → English
+   "ta" → Tamil
+   (any language supported in message text)
+
+═══════════════════════════════════════════════════════════════
+
+✅ READY TO USE!
+   System is fully configured and ready for n8n integration.
+   No additional setup needed. Just start the server and send alerts!
+

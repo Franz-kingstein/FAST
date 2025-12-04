@@ -1,0 +1,17 @@
+{
+  "name": "Flood Alert System",
+  "short_name": "Flood Alert",
+  "description": "Real-time flood alert monitoring system",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f5f5",
+  "theme_color": "#2196F3",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/static/alert-icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

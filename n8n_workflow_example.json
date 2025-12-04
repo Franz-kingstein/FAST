@@ -1,0 +1,127 @@
+{
+  "name": "Flood Alert System - n8n Integration Example",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Manual Trigger (Replace with your flood detection trigger)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "message",
+              "value": "⚠️ வெள்ள எச்சரிக்கை! திருப்பூர் மாவட்ட மக்கள் உடனே பாதுகாப்பான இடங்களுக்கு செல்லுங்கள்!"
+            },
+            {
+              "name": "district",
+              "value": "Tiruppur"
+            },
+            {
+              "name": "language",
+              "value": "ta"
+            }
+          ]
+        }
+      },
+      "name": "Set Flood Alert Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://10.241.169.224:8000/alert",
+        "authentication": "none",
+        "options": {
+          "headers": {
+            "header": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "message",
+              "value": "={{$json.message}}"
+            },
+            {
+              "name": "district",
+              "value": "={{$json.district}}"
+            },
+            {
+              "name": "language",
+              "value": "={{$json.language}}"
+            }
+          ]
+        }
+      },
+      "name": "Send Flood Alert to All Devices",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.status}}",
+              "value2": "Broadcast sent"
+            }
+          ]
+        }
+      },
+      "name": "Check if Alert Sent Successfully",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "message": "=✅ Flood alert sent successfully to all devices!\n\nDistrict: {{$json.details.district}}\nMessage: {{$json.details.message}}\nTime: {{$json.details.time}}",
+        "options": {}
+      },
+      "name": "Success Notification",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1050, 200]
+    },
+    {
+      "parameters": {
+        "message": "=❌ Failed to send flood alert\n\nError: {{$json.error}}",
+        "options": {}
+      },
+      "name": "Error Notification",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1050, 400]
+    }
+  ],
+  "connections": {
+    "Manual Trigger (Replace with your flood detection trigger)": {
+      "main": [[{"node": "Set Flood Alert Data", "type": "main", "index": 0}]]
+    },
+    "Set Flood Alert Data": {
+      "main": [[{"node": "Send Flood Alert to All Devices", "type": "main", "index": 0}]]
+    },
+    "Send Flood Alert to All Devices": {
+      "main": [[{"node": "Check if Alert Sent Successfully", "type": "main", "index": 0}]]
+    },
+    "Check if Alert Sent Successfully": {
+      "main": [
+        [{"node": "Success Notification", "type": "main", "index": 0}],
+        [{"node": "Error Notification", "type": "main", "index": 0}]
+      ]
+    }
+  }
+}

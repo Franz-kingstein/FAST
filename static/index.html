@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚨 Flood Alert System</title>
+    <meta name="theme-color" content="#2196F3">
+    <link rel="manifest" href="/static/manifest.json">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Flood Alert">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .alert-container {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin: 20px 0;
+        }
+        .alert-message {
+            background: #ffebee;
+            border-left: 5px solid #f44336;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            animation: fadeIn 0.5s;
+        }
+        .alert-header {
+            color: #d32f2f;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .connected { background: #e8f5e8; color: #2e7d32; }
+        .disconnected { background: #ffebee; color: #c62828; }
+        button {
+            background: #2196F3;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 16px;
+        }
+        button:hover { background: #1976D2; }
+        .stop-btn { background: #f44336; }
+        .stop-btn:hover { background: #d32f2f; }
+        .test-btn { background: #ff9800; }
+        .test-btn:hover { background: #f57c00; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <h1>🚨 Flood Alert Monitoring System</h1>
+    <div class="status connected" id="status">🟢 Connected to Alert Server</div>
+
+    <div class="alert-container" style="background: #fff3cd; border-left: 5px solid #ffc107;">
+        <h3 style="margin-top: 0;">⚠️ Setup Instructions (One Time)</h3>
+        <ol style="margin: 10px 0; padding-left: 20px;">
+            <li>Tap "🔔 Enable Alerts & Sound" button below</li>
+            <li>Grant notification permission when asked</li>
+            <li><strong>Keep this browser tab open</strong> (minimize but don't close)</li>
+            <li>When alert comes: Phone will vibrate, flash, and play alarm</li>
+        </ol>
+        <p style="margin: 10px 0; font-size: 14px;">
+            💡 <strong>Tip:</strong> Press Home button to minimize browser without closing.
+        </p>
+    </div>
+
+    <div class="alert-container">
+        <h2>Live Alerts</h2>
+        <div id="alerts-container">
+            <p>📡 Listening for flood alerts on your WiFi network...</p>
+        </div>
+    </div>
+
+    <div class="alert-container">
+        <h2>Emergency Controls</h2>
+        <button id="enable-notifications-btn" onclick="enableNotifications(); unlockAudio();" style="background: #4CAF50;">🔔 Enable Alerts & Sound (Tap Once)</button>
+        <button class="stop-btn" onclick="stopAlarm()">🔇 Stop Alarm</button>
+        <button class="test-btn" onclick="testAlert(); unlockAudio();">🧪 Send Test Alert</button>
+        <button onclick="clearAlerts()">🗑️ Clear Alerts</button>
+        <div id="notification-status" style="margin-top: 10px; padding: 10px; border-radius: 5px;"></div>
+    </div>
+
+    <script>
+        let ws;
+        const statusDiv = document.getElementById('status');
+        const alertsContainer = document.getElementById('alerts-container');
+
+        function connectWebSocket() {
+            ws = new WebSocket('ws://' + window.location.host + '/ws');
+
+            ws.onopen = function() {
+                statusDiv.textContent = '🟢 Connected to Alert Server';
+                statusDiv.className = 'status connected';
+                console.log('WebSocket connected');
+            };
+
+            ws.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                
+                // Handle stop alarm command
+                if (data.type === 'stop-alarm' || data.type === 'stop_alarm') {
+                    stopAlarmSound();
+                    console.log('🔇 Alarm stopped via server command');
+                    
+                    // Notify service worker to close notifications
+                    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                        navigator.serviceWorker.controller.postMessage({
+                            type: 'stop_alarm'
+                        });
+                    }
+                    return;
+                }
+                
+                // Handle regular alert
+                displayAlert(data);
+                playAlertSound();
+                showNotification(data);
+            };
+
+            ws.onclose = function() {
+                statusDiv.textContent = '🔴 Disconnected - Reconnecting in 3 seconds...';
+                statusDiv.className = 'status disconnected';
+                setTimeout(connectWebSocket, 3000);
+            };
+
+            ws.onerror = function(error) {
+                statusDiv.textContent = '🔴 Connection Error - Retrying...';
+                statusDiv.className = 'status disconnected';
+                console.error('WebSocket error:', error);
+            };
+        }
+
+        function displayAlert(alert) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = 'alert-message';
+            alertDiv.innerHTML = `
+                <div class="alert-header">🚨 FLOOD ALERT - ${alert.district}</div>
+                <strong>Time:</strong> ${alert.time}<br>
+                <strong>Message:</strong> ${alert.message}<br>
+                <strong>Language:</strong> ${alert.language}
+            `;
+
+            alertsContainer.insertBefore(alertDiv, alertsContainer.firstChild);
+
+            // Auto-hide after 60 seconds
+            setTimeout(() => {
+                alertDiv.style.opacity = '0';
+                setTimeout(() => alertDiv.remove(), 500);
+            }, 60000);
+        }
+
+        let currentAudio = null;
+        let audioContext = null;
+        let audioBuffer = null;
+        let audioSource = null;
+        let audioUnlocked = false;
+        
+        // Pre-load and unlock audio on page interaction
+        async function initAudio() {
+            if (!audioContext) {
+                try {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    console.log('AudioContext created');
+                    
+                    // Pre-load the alarm sound
+                    fetch('/static/alarm.mp3')
+                        .then(response => response.arrayBuffer())
+                        .then(arrayBuffer => audioContext.decodeAudioData(arrayBuffer))
+                        .then(buffer => {
+                            audioBuffer = buffer;
+                            console.log('✅ Alarm sound pre-loaded');
+                        })
+                        .catch(e => console.log('Could not load alarm:', e));
+                } catch(e) {
+                    console.log('AudioContext not supported:', e);
+                }
+            }
+            
+            // Resume audio context if suspended
+            if (audioContext && audioContext.state === 'suspended') {
+                await audioContext.resume();
+            }
+        }
+        
+        // Unlock audio automatically on ANY page interaction
+        function unlockAudio() {
+            if (audioUnlocked) return;
+            
+            initAudio().then(() => {
+                // Try playing silent sound
+                if (audioContext) {
+                    const oscillator = audioContext.createOscillator();
+                    oscillator.connect(audioContext.destination);
+                    oscillator.start(0);
+                    oscillator.stop(0.001);
+                    audioUnlocked = true;
+                    console.log('✅ Audio unlocked for automatic playback');
+                }
+            });
+        }
+        
+        function playAlertSound() {
+            console.log('🔊 Attempting to play alarm...');
+            
+            // Method 1: Try HTML5 Audio (works after user interaction)
+            try {
+                if (currentAudio) {
+                    currentAudio.pause();
+                    currentAudio.currentTime = 0;
+                }
+                
+                currentAudio = new Audio('/static/alarm.mp3');
+                currentAudio.loop = true;
+                currentAudio.volume = 1.0;
+                
+                const playPromise = currentAudio.play();
+                if (playPromise !== undefined) {
+                    playPromise.then(() => {
+                        console.log('✅ Alarm playing via HTML5 Audio');
+                    }).catch(error => {
+                        console.log('HTML5 Audio blocked:', error.message);
+                        // Try Web Audio API as fallback
+                        playViaWebAudio();
+                    });
+                }
+            } catch(e) {
+                console.log('HTML5 Audio failed:', e);
+                playViaWebAudio();
+            }
+            
+            // Method 2: Vibration pattern (works without audio permission)
+            if ('vibrate' in navigator) {
+                // Vibration pattern: vibrate for 500ms, pause 200ms, repeat
+                navigator.vibrate([500, 200, 500, 200, 500, 200, 500]);
+                console.log('📳 Device vibrating');
+            }
+            
+            // Method 3: Visual flash
+            flashScreen();
+        }
+        
+        function playViaWebAudio() {
+            if (!audioContext || !audioBuffer) {
+                console.log('Web Audio not ready');
+                return;
+            }
+            
+            try {
+                if (audioSource) {
+                    audioSource.stop();
+                }
+                
+                audioSource = audioContext.createBufferSource();
+                audioSource.buffer = audioBuffer;
+                audioSource.loop = true;
+                audioSource.connect(audioContext.destination);
+                audioSource.start(0);
+                console.log('✅ Alarm playing via Web Audio API');
+            } catch(e) {
+                console.log('Web Audio playback failed:', e);
+            }
+        }
+        
+        function flashScreen() {
+            // Flash the screen red to grab attention
+            const flash = document.createElement('div');
+            flash.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:red;opacity:0.7;z-index:9999;animation:flash 1s infinite;pointer-events:none;';
+            document.body.appendChild(flash);
+            
+            // Add CSS animation
+            const style = document.createElement('style');
+            style.textContent = '@keyframes flash { 0%, 100% { opacity: 0.7; } 50% { opacity: 0; } }';
+            document.head.appendChild(style);
+            
+            // Remove after alert is acknowledged
+            setTimeout(() => flash.remove(), 30000);
+        }
+        
+        function stopAlarmSound() {
+            // Stop HTML5 Audio
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio.currentTime = 0;
+                currentAudio = null;
+            }
+            
+            // Stop Web Audio API
+            if (audioSource) {
+                try {
+                    audioSource.stop();
+                    audioSource = null;
+                } catch(e) {}
+            }
+            
+            // Stop vibration
+            if ('vibrate' in navigator) {
+                navigator.vibrate(0);
+            }
+            
+            // Remove screen flash
+            const flashes = document.querySelectorAll('[style*="flash"]');
+            flashes.forEach(f => f.remove());
+            
+            console.log('🔇 All alarms stopped on this device');
+        }
+
+        function showNotification(alert) {
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification(`🚨 Flood Alert - ${alert.district}`, {
+                    body: alert.message,
+                    icon: '/static/alert-icon.png'
+                });
+            } else if ('Notification' in window && Notification.permission !== 'denied') {
+                Notification.requestPermission();
+            }
+        }
+
+        async function stopAlarm() {
+            console.log('🛑 Stop alarm button clicked');
+            
+            // Stop local audio immediately on this phone
+            stopAlarmSound();
+            
+            // Notify service worker to close notifications
+            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                navigator.serviceWorker.controller.postMessage({
+                    type: 'stop_alarm'
+                });
+                console.log('📤 Sent stop command to service worker');
+            }
+            
+            // Show feedback on the phone
+            const statusDiv = document.getElementById('notification-status');
+            if (statusDiv) {
+                statusDiv.innerHTML = '🔇 Alarm stopped on this device';
+                statusDiv.style.background = '#e8f5e8';
+                setTimeout(() => {
+                    statusDiv.innerHTML = '';
+                }, 3000);
+            }
+            
+            // Also notify the server (stops alarm on all devices)
+            try {
+                const response = await fetch('/stop-alarm', { method: 'POST' });
+                const result = await response.json();
+                console.log('✅ Server notified:', result.status);
+                alert('🔇 Alarm stopped on all devices!');
+            } catch(e) {
+                console.log('⚠️ Could not notify server:', e.message);
+                alert('🔇 Alarm stopped on this device only');
+            }
+        }
+
+        async function testAlert() {
+            const testData = {
+                message: "🧪 TEST ALERT: This is a test flood alert message! Please respond if you receive this.",
+                district: "Test District",
+                language: "en"
+            };
+
+            try {
+                const response = await fetch('/alert', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(testData)
+                });
+                const result = await response.json();
+                alert('✅ Test alert sent: ' + result.status);
+            } catch(e) {
+                alert('❌ Error sending test alert: ' + e.message);
+            }
+        }
+
+        function clearAlerts() {
+            const alerts = alertsContainer.querySelectorAll('.alert-message');
+            alerts.forEach(alert => alert.remove());
+            alertsContainer.innerHTML = '<p>📡 Listening for flood alerts on your WiFi network...</p>';
+        }
+
+        // Connect on page load
+        connectWebSocket();
+
+        // Register service worker for push notifications
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/static/sw.js')
+                .then(registration => {
+                    console.log('✅ Service Worker registered successfully');
+                    // Send initial message to service worker
+                    navigator.serviceWorker.ready.then(reg => {
+                        reg.active.postMessage({type: 'init', url: window.location.host});
+                    });
+                })
+                .catch(error => {
+                    console.log('❌ Service Worker registration failed:', error);
+                });
+            
+            // Listen for messages from service worker
+            navigator.serviceWorker.addEventListener('message', event => {
+                console.log('📨 Message from service worker:', event.data);
+                
+                if (event.data && event.data.type === 'stop_audio') {
+                    console.log('🔇 Received stop command from service worker');
+                    stopAlarmSound();
+                }
+            });
+        }
+
+        // Function to enable notifications manually
+        function enableNotifications() {
+            const statusDiv = document.getElementById('notification-status');
+            const btn = document.getElementById('enable-notifications-btn');
+            
+            if (!('Notification' in window)) {
+                statusDiv.innerHTML = '❌ Your browser does not support notifications';
+                statusDiv.style.background = '#ffebee';
+                return;
+            }
+
+            if (Notification.permission === 'granted') {
+                statusDiv.innerHTML = '✅ Notifications already enabled!';
+                statusDiv.style.background = '#e8f5e8';
+                btn.disabled = true;
+                btn.textContent = '✅ Notifications Enabled';
+                return;
+            }
+
+            if (Notification.permission === 'denied') {
+                statusDiv.innerHTML = '❌ Notifications blocked. Go to browser settings to enable.';
+                statusDiv.style.background = '#ffebee';
+                return;
+            }
+
+            // Request permission
+            Notification.requestPermission().then(permission => {
+                if (permission === 'granted') {
+                    statusDiv.innerHTML = '✅ Notifications enabled! You will receive alerts.';
+                    statusDiv.style.background = '#e8f5e8';
+                    btn.disabled = true;
+                    btn.textContent = '✅ Notifications Enabled';
+                    
+                    // Show test notification
+                    new Notification('🚨 Flood Alert System', {
+                        body: 'Notifications are now active! You will receive flood alerts.',
+                        icon: '/static/alert-icon.png'
+                    });
+                } else {
+                    statusDiv.innerHTML = '❌ Notification permission denied';
+                    statusDiv.style.background = '#ffebee';
+                }
+            });
+        }
+
+        // Check notification status on load
+        if ('Notification' in window) {
+            if (Notification.permission === 'granted') {
+                const btn = document.getElementById('enable-notifications-btn');
+                if (btn) {
+                    btn.disabled = true;
+                    btn.textContent = '✅ Notifications Enabled';
+                }
+            }
+        }
+
+        // Initialize audio immediately on page load
+        initAudio();
+        
+        // Unlock audio on ANY user interaction
+        document.addEventListener('click', unlockAudio, { once: false });
+        document.addEventListener('touchstart', unlockAudio, { once: false });
+        document.addEventListener('touchend', unlockAudio, { once: false });
+        
+        // Prevent page from sleeping on mobile devices
+        let wakeLock = null;
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    console.log('Wake lock acquired - page will stay active');
+                }
+            } catch (e) {
+                console.log('Wake lock not available:', e);
+            }
+        }
+        requestWakeLock();
+
+        // Keep reconnecting WebSocket in background
+        setInterval(() => {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                console.log('Reconnecting WebSocket...');
+                connectWebSocket();
+            }
+        }, 10000); // Check every 10 seconds
+
+        // Handle page visibility changes
+        document.addEventListener('visibilitychange', function() {
+            if (document.hidden) {
+                console.log('Page hidden - maintaining connection for alerts');
+                // Keep WebSocket alive even in background
+            } else {
+                console.log('Page visible - checking connection');
+                if (!ws || ws.readyState !== WebSocket.OPEN) {
+                    connectWebSocket();
+                }
+                // Re-acquire wake lock
+                requestWakeLock();
+            }
+        });
+
+        // Handle when device screen locks/unlocks
+        document.addEventListener('resume', () => {
+            console.log('Device resumed - reconnecting');
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                connectWebSocket();
+            }
+        });
+    </script>
+</body>
+</html>
